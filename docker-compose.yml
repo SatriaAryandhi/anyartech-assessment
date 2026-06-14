@@ -1,0 +1,147 @@
+networks:
+  anyartech_network:
+    driver: bridge
+
+services:
+
+  # --- API GATEWAY (Port 80) ---
+  gateway:
+    build: ./gateway
+    ports:
+      - "80:80"
+    networks:
+      - anyartech_network
+    depends_on:
+      - auth-service
+      - employee-service
+      - purchasing-service
+
+  # --- AUTH SERVICE (Port 8001) ---
+  auth-db:
+    image: mysql:8.0
+    container_name: auth-db
+    restart: always
+    environment:
+      MYSQL_DATABASE: db_auth
+      MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+    ports:
+      - "33061:3306"
+    volumes:
+      - auth_db_data:/var/lib/mysql
+    networks:
+      - anyartech_network
+
+  auth-service:
+    build: ./auth-service
+    container_name: auth-service
+    restart: always
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./auth-service:/var/www
+    networks:
+      - anyartech_network
+    depends_on:
+      - auth-db
+    command: >
+      sh -c "
+      echo 'Menunggu auth-db...' &&
+      sleep 15 &&
+      php artisan migrate --force --seed &&
+      php artisan serve --host=0.0.0.0 --port=8000
+      "
+
+  # --- EMPLOYEE SERVICE / HRM (Port 8002) ---
+  employee-db:
+    image: mysql:8.0
+    container_name: employee-db
+    restart: always
+    environment:
+      MYSQL_DATABASE: db_hrm
+      MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+    ports:
+      - "33062:3306"
+    volumes:
+      - employee_db_data:/var/lib/mysql
+    networks:
+      - anyartech_network
+
+  employee-service:
+    build: ./hrm-service
+    container_name: employee-service
+    restart: always
+    ports:
+      - "8002:8000"
+    volumes:
+      - ./hrm-service:/var/www
+    networks:
+      - anyartech_network
+    depends_on:
+      - employee-db
+      - auth-service
+    command: >
+      sh -c "
+      echo 'Menunggu employee-db...' &&
+      sleep 15 &&
+      php artisan migrate --force --seed &&
+      php artisan serve --host=0.0.0.0 --port=8000
+      "
+
+  # --- PURCHASING SERVICE (Port 8003) ---
+  purchasing-db:
+    image: mysql:8.0
+    container_name: purchasing-db
+    restart: always
+    environment:
+      MYSQL_DATABASE: db_purchasing
+      MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+    ports:
+      - "33063:3306"
+    volumes:
+      - purchasing_db_data:/var/lib/mysql
+    networks:
+      - anyartech_network
+
+  purchasing-service:
+    build: ./purchasing-service
+    container_name: purchasing-service
+    restart: always
+    ports:
+      - "8003:8000"
+    volumes:
+      - ./purchasing-service:/var/www
+    networks:
+      - anyartech_network
+    depends_on:
+      - purchasing-db
+      - auth-service
+      - employee-service
+    command: >
+      sh -c "
+      echo 'Menunggu purchasing-db...' &&
+      sleep 15 &&
+      php artisan migrate --force --seed &&
+      php artisan serve --host=0.0.0.0 --port=8000
+      "
+  
+    # --- FRONTEND (Port 5173) ---
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    restart: always
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - anyartech_network
+    depends_on:
+      - auth-service
+      - employee-service
+      - purchasing-service
+
+volumes:
+  auth_db_data:
+  employee_db_data:
+  purchasing_db_data:
